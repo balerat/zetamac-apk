@@ -1,0 +1,164 @@
+import 'dart:math';
+
+import '../models/game_config.dart';
+
+/// A single question and its answer.
+///
+/// Binary problems (`a + b`) keep [left]/[right]; unary ones (`n²`, `√k`) leave
+/// [right] at zero and rely on the precomputed [prompt]. Approximate problems
+/// (`√k` for non-perfect k) carry a real [target] and a [tolerance] so a range
+/// of integer estimates can be accepted.
+class Problem {
+  const Problem({
+    required this.prompt,
+    required this.operation,
+    required this.answer,
+    this.left = 0,
+    this.right = 0,
+    this.approximate = false,
+    this.target = 0,
+    this.tolerance = 0,
+  });
+
+  /// Rendered question, e.g. "12 × 7", "13²", or "√50".
+  final String prompt;
+  final Operation operation;
+
+  /// The exact answer (for approximate problems, the nearest integer to root).
+  final int answer;
+
+  final int left;
+  final int right;
+
+  final bool approximate;
+
+  /// The true (possibly irrational) value an approximate answer is judged
+  /// against — e.g. sqrt(50) ≈ 7.07.
+  final double target;
+  final int tolerance;
+
+  /// Whether [input] should be accepted as correct.
+  bool accepts(int input) => approximate
+      ? (input - target).abs() <= tolerance
+      : input == answer;
+}
+
+/// Generates random problems from a [GameConfig], mirroring zetamac's logic:
+/// subtraction and division are produced by reversing an addition or
+/// multiplication so answers stay whole and non-negative.
+class ProblemGenerator {
+  ProblemGenerator(this.config, {int? seed}) : _rng = Random(seed) {
+    _active = Operation.values.where((op) => config.enabled[op] == true).toList();
+  }
+
+  final GameConfig config;
+  final Random _rng;
+  late final List<Operation> _active;
+
+  int _inRange(IntRange r) => r.min + _rng.nextInt(max(1, r.max - r.min + 1));
+
+  /// Produces a fresh problem, avoiding repeating [previous] back to back when
+  /// more than one variety is possible.
+  Problem next([Problem? previous]) {
+    Problem problem;
+    var attempts = 0;
+    do {
+      problem = _generate();
+      attempts++;
+    } while (previous != null &&
+        attempts < 8 &&
+        problem.prompt == previous.prompt);
+    return problem;
+  }
+
+  Problem _generate() {
+    final op = _active[_rng.nextInt(_active.length)];
+    switch (op) {
+      case Operation.addition:
+        final a = _inRange(config.addRangeA);
+        final b = _inRange(config.addRangeB);
+        return Problem(
+          prompt: '$a ${op.symbol} $b',
+          operation: op,
+          answer: a + b,
+          left: a,
+          right: b,
+        );
+      case Operation.subtraction:
+        // a + b = sum, then ask sum - b = a (never negative).
+        final a = _inRange(config.addRangeA);
+        final b = _inRange(config.addRangeB);
+        return Problem(
+          prompt: '${a + b} ${op.symbol} $b',
+          operation: op,
+          answer: a,
+          left: a + b,
+          right: b,
+        );
+      case Operation.multiplication:
+        final a = _inRange(config.mulRangeA);
+        final b = _inRange(config.mulRangeB);
+        return Problem(
+          prompt: '$a ${op.symbol} $b',
+          operation: op,
+          answer: a * b,
+          left: a,
+          right: b,
+        );
+      case Operation.division:
+        // a * b = product, then ask product ÷ a = b. We divide by `a` (the
+        // mulRangeA factor, ≤ 12 by default) so the divisor is always small —
+        // never the large mulRangeB factor.
+        var a = _inRange(config.mulRangeA);
+        if (a == 0) a = 1; // guard against a zero divisor
+        final b = _inRange(config.mulRangeB);
+        return Problem(
+          prompt: '${a * b} ${op.symbol} $a',
+          operation: op,
+          answer: b,
+          left: a * b,
+          right: a,
+        );
+      case Operation.square:
+        final n = _inRange(config.rootRange);
+        return Problem(
+          prompt: '$n²',
+          operation: op,
+          answer: n * n,
+          left: n,
+        );
+      case Operation.perfectRoot:
+        final n = _inRange(config.rootRange);
+        return Problem(
+          prompt: '√${n * n}',
+          operation: op,
+          answer: n,
+          left: n * n,
+        );
+      case Operation.approxRoot:
+        final k = _nonSquare(config.radicandRange);
+        final target = sqrt(k);
+        return Problem(
+          prompt: '√$k',
+          operation: op,
+          answer: target.round(),
+          left: k,
+          approximate: true,
+          target: target,
+          tolerance: config.approxTolerance,
+        );
+    }
+  }
+
+  /// Picks a value in [r] that is not a perfect square, so the root is genuinely
+  /// an estimate. Falls back after a few tries to avoid looping on tiny ranges.
+  int _nonSquare(IntRange r) {
+    for (var i = 0; i < 12; i++) {
+      final k = _inRange(r);
+      final root = sqrt(k).round();
+      if (root * root != k) return k;
+    }
+    // Degenerate range (e.g. all perfect squares): nudge off the square.
+    return _inRange(r) + 1;
+  }
+}
