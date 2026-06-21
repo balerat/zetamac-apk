@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # zetamac
 
 A slick Material 3 mental-math sprint for Android, inspired by [arithmetic.zetamac.com](https://arithmetic.zetamac.com).
@@ -56,3 +57,6 @@ flutter test           # unit + widget tests
 
 > Building the APK needs the Android SDK (Android Studio). Run `flutter doctor`
 > to confirm the Android toolchain is set up.
+=======
+# zetamac-apk
+A vibe coded zetamac apk to train on my phone
