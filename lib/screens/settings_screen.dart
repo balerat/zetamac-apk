@@ -34,6 +34,17 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => prefs.value = value.copyWith(dynamicColor: v),
             ),
             const SizedBox(height: 24),
+            _label('Gameplay', scheme),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Zen mode'),
+              subtitle: const Text('Hide the timer & score while playing solo'),
+              secondary: const Icon(Icons.self_improvement_rounded),
+              value: value.zenMode,
+              onChanged: (v) => prefs.value = value.copyWith(zenMode: v),
+            ),
+            const SizedBox(height: 24),
             _label('Feedback', scheme),
             const SizedBox(height: 4),
             SwitchListTile(

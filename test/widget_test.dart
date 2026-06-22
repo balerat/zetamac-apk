@@ -87,6 +87,49 @@ void main() {
       }
     });
 
+    test('limits resolve to a non-negative whole number or infinity', () {
+      final gen = ProblemGenerator(only(Operation.limit), seed: 5);
+      var sawFinite = false;
+      var sawInfinity = false;
+      for (var i = 0; i < 1500; i++) {
+        final p = gen.next();
+        expect(p.operation, Operation.limit);
+        expect(p.prompt.startsWith('lim'), isTrue, reason: p.prompt);
+        if (p.answerIsInfinity) {
+          sawInfinity = true;
+          // No typed number is ever accepted for an infinite limit.
+          expect(p.accepts(0), isFalse);
+          expect(p.accepts(999), isFalse);
+        } else {
+          sawFinite = true;
+          expect(p.answer >= 0, isTrue, reason: '${p.prompt} = ${p.answer}');
+          expect(p.accepts(p.answer), isTrue);
+          expect(p.accepts(p.answer + 1), isFalse);
+        }
+      }
+      expect(sawFinite, isTrue);
+      expect(sawInfinity, isTrue);
+    });
+
+    test('no infinite limits in submit-mode rounds (no ∞ key available)', () {
+      final defaults = GameConfig.defaults();
+      final config = defaults.copyWith(
+        enabled: {
+          for (final o in Operation.values)
+            o: o == Operation.limit || o == Operation.approxRoot,
+        },
+      );
+      expect(config.submitMode, isTrue);
+      expect(config.infinityPossible, isFalse);
+      final gen = ProblemGenerator(config, seed: 9);
+      for (var i = 0; i < 1500; i++) {
+        final p = gen.next();
+        if (p.operation == Operation.limit) {
+          expect(p.answerIsInfinity, isFalse, reason: p.prompt);
+        }
+      }
+    });
+
     test('approx roots: radicand never a perfect square, tolerance honoured', () {
       final gen = ProblemGenerator(only(Operation.approxRoot, tolerance: 1),
           seed: 3);

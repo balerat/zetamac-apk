@@ -32,6 +32,7 @@ enum Operation {
   square,
   perfectRoot,
   approxRoot,
+  limit,
 }
 
 extension OperationDisplay on Operation {
@@ -44,6 +45,7 @@ extension OperationDisplay on Operation {
         Operation.square => 'n²',
         Operation.perfectRoot => '√',
         Operation.approxRoot => '√≈',
+        Operation.limit => 'lim',
       };
 
   String get label => switch (this) {
@@ -54,6 +56,7 @@ extension OperationDisplay on Operation {
         Operation.square => 'Squares',
         Operation.perfectRoot => 'Square roots',
         Operation.approxRoot => 'Approx. roots',
+        Operation.limit => 'Limits',
       };
 
   /// Approximate operations are accepted within a tolerance, so a round that
@@ -76,6 +79,9 @@ const kRootOps = [
   Operation.approxRoot,
 ];
 
+/// Calculus drills (all resolve to a whole number).
+const kCalculusOps = [Operation.limit];
+
 /// Everything needed to define a round: which operations are active, the
 /// operand ranges for each, and how long the round lasts.
 class GameConfig {
@@ -88,6 +94,7 @@ class GameConfig {
     required this.rootRange,
     required this.radicandRange,
     required this.approxTolerance,
+    required this.limitRange,
     required this.durationSeconds,
   });
 
@@ -113,6 +120,10 @@ class GameConfig {
   /// How far an approximate-root answer may be from the true root (±N).
   final int approxTolerance;
 
+  /// The pool of small numbers used to build limit problems (the point the
+  /// variable approaches and the coefficients).
+  final IntRange limitRange;
+
   final int durationSeconds;
 
   /// The classic zetamac defaults (arithmetic only).
@@ -125,6 +136,7 @@ class GameConfig {
           Operation.square: false,
           Operation.perfectRoot: false,
           Operation.approxRoot: false,
+          Operation.limit: false,
         },
         addRangeA: const IntRange(2, 100),
         addRangeB: const IntRange(2, 100),
@@ -133,6 +145,7 @@ class GameConfig {
         rootRange: const IntRange(2, 30),
         radicandRange: const IntRange(2, 200),
         approxTolerance: 1,
+        limitRange: const IntRange(1, 9),
         durationSeconds: 120,
       );
 
@@ -142,6 +155,11 @@ class GameConfig {
   /// answers are confirmed with an enter key rather than auto-advancing.
   bool get submitMode =>
       enabled.entries.any((e) => e.value && e.key.isApproximate);
+
+  /// True when limits are on and the keypad has a free slot for the ∞ key
+  /// (i.e. the round isn't already using that slot for the submit key).
+  bool get infinityPossible =>
+      enabled[Operation.limit] == true && !submitMode;
 
   /// A compact label summarising the active operations, stored with history.
   String get modeLabel {
@@ -162,6 +180,7 @@ class GameConfig {
     IntRange? rootRange,
     IntRange? radicandRange,
     int? approxTolerance,
+    IntRange? limitRange,
     int? durationSeconds,
   }) =>
       GameConfig(
@@ -173,6 +192,7 @@ class GameConfig {
         rootRange: rootRange ?? this.rootRange,
         radicandRange: radicandRange ?? this.radicandRange,
         approxTolerance: approxTolerance ?? this.approxTolerance,
+        limitRange: limitRange ?? this.limitRange,
         durationSeconds: durationSeconds ?? this.durationSeconds,
       );
 
@@ -187,6 +207,7 @@ class GameConfig {
         'rootRange': rootRange.toJson(),
         'radicandRange': radicandRange.toJson(),
         'approxTolerance': approxTolerance,
+        'limitRange': limitRange.toJson(),
         'durationSeconds': durationSeconds,
       };
 
@@ -206,6 +227,7 @@ class GameConfig {
       radicandRange: _range(json['radicandRange'], defaults.radicandRange),
       approxTolerance:
           (json['approxTolerance'] as num?)?.toInt() ?? defaults.approxTolerance,
+      limitRange: _range(json['limitRange'], defaults.limitRange),
       durationSeconds:
           (json['durationSeconds'] as num?)?.toInt() ?? defaults.durationSeconds,
     );
@@ -252,6 +274,7 @@ class AppPrefs {
     this.dynamicColor = false,
     this.soundOn = true,
     this.hapticsOn = true,
+    this.zenMode = false,
   });
 
   final ThemeMode themeMode;
@@ -259,17 +282,23 @@ class AppPrefs {
   final bool soundOn;
   final bool hapticsOn;
 
+  /// Hides the timer and live score during a solo round for a calmer, no-
+  /// pressure session. The round still ends and the final score is shown.
+  final bool zenMode;
+
   AppPrefs copyWith({
     ThemeMode? themeMode,
     bool? dynamicColor,
     bool? soundOn,
     bool? hapticsOn,
+    bool? zenMode,
   }) =>
       AppPrefs(
         themeMode: themeMode ?? this.themeMode,
         dynamicColor: dynamicColor ?? this.dynamicColor,
         soundOn: soundOn ?? this.soundOn,
         hapticsOn: hapticsOn ?? this.hapticsOn,
+        zenMode: zenMode ?? this.zenMode,
       );
 
   Map<String, dynamic> toJson() => {
@@ -277,6 +306,7 @@ class AppPrefs {
         'dynamicColor': dynamicColor,
         'soundOn': soundOn,
         'hapticsOn': hapticsOn,
+        'zenMode': zenMode,
       };
 
   factory AppPrefs.fromJson(Map<String, dynamic> json) => AppPrefs(
@@ -287,6 +317,7 @@ class AppPrefs {
         dynamicColor: json['dynamicColor'] as bool? ?? false,
         soundOn: json['soundOn'] as bool? ?? true,
         hapticsOn: json['hapticsOn'] as bool? ?? true,
+        zenMode: json['zenMode'] as bool? ?? false,
       );
 }
 

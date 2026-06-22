@@ -9,6 +9,7 @@ import '../game/problem.dart';
 import '../models/game_config.dart';
 import '../theme.dart';
 import '../widgets/keypad.dart';
+import '../widgets/problem_display.dart';
 import 'results_screen.dart';
 
 class GameScreen extends StatefulWidget {
@@ -141,11 +142,23 @@ class _GameScreenState extends State<GameScreen>
     if (value != null && _current.accepts(value)) {
       _onCorrect();
     } else {
-      // Reject: shake the field and clear it.
-      if (widget.prefs.hapticsOn) HapticFeedback.heavyImpact();
-      _shakeController.forward(from: 0);
-      _input.value = '';
+      _reject();
     }
+  }
+
+  void _onInfinity() {
+    if (_finished) return;
+    if (_current.answerIsInfinity) {
+      _onCorrect();
+    } else {
+      _reject();
+    }
+  }
+
+  void _reject() {
+    if (widget.prefs.hapticsOn) HapticFeedback.heavyImpact();
+    _shakeController.forward(from: 0);
+    _input.value = '';
   }
 
   void _onCorrect() {
@@ -201,6 +214,7 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final totalMs = widget.config.durationSeconds * 1000;
+    final zen = widget.prefs.zenMode;
 
     return PopScope(
       canPop: false,
@@ -212,7 +226,7 @@ class _GameScreenState extends State<GameScreen>
         body: SafeArea(
           child: Column(
             children: [
-              // ── Top bar: timer + score ───────────────────────────────
+              // ── Top bar: timer + score (hidden in zen mode) ──────────
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Row(
@@ -222,32 +236,35 @@ class _GameScreenState extends State<GameScreen>
                       icon: const Icon(Icons.close),
                     ),
                     const Spacer(),
-                    _TimerClock(remainingMs: _remainingMs, scheme: scheme),
-                    const Spacer(),
-                    _ScoreChip(score: _score, scheme: scheme),
+                    if (!zen) ...[
+                      _TimerClock(remainingMs: _remainingMs, scheme: scheme),
+                      const Spacer(),
+                      _ScoreChip(score: _score, scheme: scheme),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(height: 12),
-              // ── Timer bar ────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _TimerBar(
-                  remainingMs: _remainingMs,
-                  totalMs: totalMs,
-                  scheme: scheme,
+              // ── Timer bar (hidden in zen mode) ───────────────────────
+              if (!zen)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _TimerBar(
+                    remainingMs: _remainingMs,
+                    totalMs: totalMs,
+                    scheme: scheme,
+                  ),
                 ),
-              ),
               // ── Problem + answer ─────────────────────────────────────
               Expanded(
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _ProblemDisplay(
+                      ProblemDisplay(
                         problem: _problem,
                         pop: _popController,
-                        scheme: scheme,
+                        fontSize: 56,
                       ),
                       const SizedBox(height: 28),
                       _AnswerField(
@@ -276,6 +293,8 @@ class _GameScreenState extends State<GameScreen>
                   onDigit: _onDigit,
                   onBackspace: _onBackspace,
                   onSubmit: _submitMode ? _onSubmit : null,
+                  onInfinity:
+                      widget.config.infinityPossible ? _onInfinity : null,
                   soundOn: widget.prefs.soundOn,
                   hapticsOn: widget.prefs.hapticsOn,
                 ),
@@ -370,56 +389,6 @@ class _ScoreChip extends StatelessWidget {
             fontSize: 20,
             fontWeight: FontWeight.w700,
             color: scheme.onPrimaryContainer,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProblemDisplay extends StatelessWidget {
-  const _ProblemDisplay({
-    required this.problem,
-    required this.pop,
-    required this.scheme,
-  });
-
-  final ValueListenable<Problem?> problem;
-  final Animation<double> pop;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return ScaleTransition(
-      scale: Tween(begin: 1.0, end: 1.08).animate(
-        CurvedAnimation(
-          parent: pop,
-          curve: Curves.easeOut,
-          reverseCurve: Curves.easeIn,
-        ),
-      ),
-      child: ValueListenableBuilder<Problem?>(
-        valueListenable: problem,
-        builder: (context, p, _) => AnimatedSwitcher(
-          duration: const Duration(milliseconds: 160),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0, 0.12),
-                end: Offset.zero,
-              ).animate(anim),
-              child: child,
-            ),
-          ),
-          child: Text(
-            p?.prompt ?? '',
-            key: ValueKey(p?.prompt),
-            style: kTabularFigures.copyWith(
-              fontSize: 56,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
           ),
         ),
       ),

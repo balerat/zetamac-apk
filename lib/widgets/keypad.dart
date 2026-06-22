@@ -13,19 +13,34 @@ class Keypad extends StatelessWidget {
     required this.onDigit,
     required this.onBackspace,
     this.onSubmit,
+    this.onInfinity,
     this.soundOn = true,
     this.hapticsOn = true,
+    this.keyAspectRatio = 1.55,
+    this.gap = 12,
   });
 
   final ValueChanged<int> onDigit;
   final VoidCallback onBackspace;
+
+  /// Fills the bottom-left slot with an `=` key (approximate-root rounds).
   final VoidCallback? onSubmit;
+
+  /// Fills the bottom-left slot with an `∞` key (limit rounds). Ignored if
+  /// [onSubmit] is also set, which takes the slot.
+  final VoidCallback? onInfinity;
+
   final bool soundOn;
   final bool hapticsOn;
 
+  /// Width:height of each key. Higher = flatter keys (used in split-screen
+  /// battle where vertical space is halved).
+  final double keyAspectRatio;
+  final double gap;
+
   @override
   Widget build(BuildContext context) {
-    const gap = 12.0;
+    final gap = this.gap;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -35,7 +50,7 @@ class Keypad extends StatelessWidget {
           [7, 8, 9],
         ])
           Padding(
-            padding: const EdgeInsets.only(bottom: gap),
+            padding: EdgeInsets.only(bottom: gap),
             child: Row(
               children: [
                 for (final n in row) ...[
@@ -44,8 +59,9 @@ class Keypad extends StatelessWidget {
                     onTap: () => onDigit(n),
                     soundOn: soundOn,
                     hapticsOn: hapticsOn,
+                    aspectRatio: keyAspectRatio,
                   ),
-                  if (n != row.last) const SizedBox(width: gap),
+                  if (n != row.last) SizedBox(width: gap),
                 ],
               ],
             ),
@@ -59,24 +75,36 @@ class Keypad extends StatelessWidget {
                 style: _KeyStyle.primary,
                 soundOn: soundOn,
                 hapticsOn: hapticsOn,
+                aspectRatio: keyAspectRatio,
+              )
+            else if (onInfinity != null)
+              _Key(
+                label: '∞',
+                onTap: onInfinity!,
+                style: _KeyStyle.tonal,
+                soundOn: soundOn,
+                hapticsOn: hapticsOn,
+                aspectRatio: keyAspectRatio,
               )
             else
               // Empty slot keeps the 0 centred under the 8.
               const Expanded(child: SizedBox()),
-            const SizedBox(width: gap),
+            SizedBox(width: gap),
             _Key(
               label: '0',
               onTap: () => onDigit(0),
               soundOn: soundOn,
               hapticsOn: hapticsOn,
+              aspectRatio: keyAspectRatio,
             ),
-            const SizedBox(width: gap),
+            SizedBox(width: gap),
             _Key(
               icon: Icons.backspace_outlined,
               onTap: onBackspace,
               style: _KeyStyle.tonal,
               soundOn: soundOn,
               hapticsOn: hapticsOn,
+              aspectRatio: keyAspectRatio,
             ),
           ],
         ),
@@ -95,8 +123,10 @@ class _Key extends StatefulWidget {
     this.style = _KeyStyle.plain,
     required this.soundOn,
     required this.hapticsOn,
+    this.aspectRatio = 1.55,
   });
 
+  final double aspectRatio;
   final String? label;
   final IconData? icon;
   final VoidCallback onTap;
@@ -141,7 +171,7 @@ class _KeyState extends State<_Key> {
           duration: const Duration(milliseconds: 70),
           curve: Curves.easeOut,
           child: AspectRatio(
-            aspectRatio: 1.55,
+            aspectRatio: widget.aspectRatio,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 80),
               decoration: BoxDecoration(

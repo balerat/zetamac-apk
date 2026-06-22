@@ -10,6 +10,7 @@ import '../game/problem.dart';
 import '../models/game_config.dart';
 import '../theme.dart';
 import '../widgets/keypad.dart';
+import '../widgets/problem_display.dart';
 import 'battle_result_screen.dart';
 
 /// "Bolt Battle" — answer problems to chip away the opponent's HP before they
@@ -113,9 +114,22 @@ class _BattleScreenState extends State<BattleScreen>
     if (value != null && _current.accepts(value)) {
       _onCorrect();
     } else {
-      if (widget.prefs.hapticsOn) HapticFeedback.heavyImpact();
-      _input.value = '';
+      _reject();
     }
+  }
+
+  void _onInfinity() {
+    if (_over) return;
+    if (_current.answerIsInfinity) {
+      _onCorrect();
+    } else {
+      _reject();
+    }
+  }
+
+  void _reject() {
+    if (widget.prefs.hapticsOn) HapticFeedback.heavyImpact();
+    _input.value = '';
   }
 
   // ── Combat ─────────────────────────────────────────────────────────────
@@ -263,7 +277,7 @@ class _BattleScreenState extends State<BattleScreen>
                     children: [
                       _ComboBadge(combo: _combo, scheme: scheme),
                       const SizedBox(height: 12),
-                      _ProblemText(problem: _problem, pop: _pop, scheme: scheme),
+                      ProblemDisplay(problem: _problem, pop: _pop, fontSize: 52),
                       const SizedBox(height: 24),
                       _AnswerField(input: _input, scheme: scheme),
                       if (_submitMode) ...[
@@ -285,6 +299,8 @@ class _BattleScreenState extends State<BattleScreen>
                   onDigit: _onDigit,
                   onBackspace: _onBackspace,
                   onSubmit: _submitMode ? _onSubmit : null,
+                  onInfinity:
+                      widget.config.infinityPossible ? _onInfinity : null,
                   soundOn: widget.prefs.soundOn,
                   hapticsOn: widget.prefs.hapticsOn,
                 ),
@@ -475,53 +491,6 @@ class _ComboBadge extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _ProblemText extends StatelessWidget {
-  const _ProblemText({
-    required this.problem,
-    required this.pop,
-    required this.scheme,
-  });
-
-  final ValueListenable<Problem?> problem;
-  final Animation<double> pop;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return ScaleTransition(
-      scale: Tween(begin: 1.0, end: 1.08).animate(
-        CurvedAnimation(
-            parent: pop, curve: Curves.easeOut, reverseCurve: Curves.easeIn),
-      ),
-      child: ValueListenableBuilder<Problem?>(
-        valueListenable: problem,
-        builder: (context, p, _) => AnimatedSwitcher(
-          duration: const Duration(milliseconds: 160),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0, 0.12),
-                end: Offset.zero,
-              ).animate(anim),
-              child: child,
-            ),
-          ),
-          child: Text(
-            p?.prompt ?? '',
-            key: ValueKey(p?.prompt),
-            style: kTabularFigures.copyWith(
-              fontSize: 52,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

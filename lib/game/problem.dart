@@ -18,6 +18,7 @@ class Problem {
     this.approximate = false,
     this.target = 0,
     this.tolerance = 0,
+    this.answerIsInfinity = false,
   });
 
   /// Rendered question, e.g. "12 × 7", "13²", or "√50".
@@ -37,10 +38,15 @@ class Problem {
   final double target;
   final int tolerance;
 
-  /// Whether [input] should be accepted as correct.
-  bool accepts(int input) => approximate
-      ? (input - target).abs() <= tolerance
-      : input == answer;
+  /// The answer is +∞ — confirmed with the ∞ key, never a typed number.
+  final bool answerIsInfinity;
+
+  /// Whether a typed integer [input] should be accepted. Always false for an
+  /// infinite limit (use the ∞ key instead).
+  bool accepts(int input) {
+    if (answerIsInfinity) return false;
+    return approximate ? (input - target).abs() <= tolerance : input == answer;
+  }
 }
 
 /// Generates random problems from a [GameConfig], mirroring zetamac's logic:
@@ -146,6 +152,80 @@ class ProblemGenerator {
           approximate: true,
           target: target,
           tolerance: config.approxTolerance,
+        );
+      case Operation.limit:
+        return _limit();
+    }
+  }
+
+  /// Builds a limit. Most evaluate to a non-negative whole number (typed on the
+  /// keypad); when infinity is allowed, some diverge to +∞ (answered with the
+  /// ∞ key). Infinity problems are skipped in submit-mode rounds, which have no
+  /// room on the keypad for an ∞ key.
+  Problem _limit() {
+    final r = config.limitRange;
+    final allowInfinity = !config.submitMode;
+    final kinds = allowInfinity ? 5 : 3;
+    switch (_rng.nextInt(kinds)) {
+      case 3:
+        // Even-power blow-up: lim x→a c/(x−a)² = +∞.
+        final a = _inRange(r);
+        final c = max(1, _inRange(r));
+        return Problem(
+          prompt: 'lim x→$a  $c/(x − $a)²',
+          operation: Operation.limit,
+          answer: 0,
+          left: a,
+          answerIsInfinity: true,
+        );
+      case 4:
+        // Growth at infinity: lim x→∞ (a·x² + c) = +∞.
+        final a = max(2, _inRange(r));
+        final c = _inRange(r);
+        return Problem(
+          prompt: 'lim x→∞  (${a}x² + $c)',
+          operation: Operation.limit,
+          answer: 0,
+          answerIsInfinity: true,
+        );
+      case 0:
+        // Continuous linear: lim x→a (m·x + c) = m·a + c.
+        final a = _inRange(r);
+        final m = max(1, _inRange(r));
+        final c = _inRange(r);
+        final coeff = m == 1 ? 'x' : '${m}x';
+        return Problem(
+          prompt: 'lim x→$a  ($coeff + $c)',
+          operation: Operation.limit,
+          answer: m * a + c,
+          left: a,
+        );
+      case 1:
+        // Difference of squares 0/0: lim x→a (x² − a²)/(x − a) = 2a.
+        final a = _inRange(r);
+        return Problem(
+          prompt: 'lim x→$a  (x² − ${a * a})/(x − $a)',
+          operation: Operation.limit,
+          answer: 2 * a,
+          left: a,
+        );
+      default:
+        // Factorable 0/0: (x−a)(x−b)/(x−a) → x−b, evaluated at a gives a−b.
+        // Order so a ≥ b, keeping the answer non-negative.
+        var a = _inRange(r);
+        var b = _inRange(r);
+        if (a < b) {
+          final t = a;
+          a = b;
+          b = t;
+        }
+        final s = a + b; // sum
+        final p = a * b; // product
+        return Problem(
+          prompt: 'lim x→$a  (x² − ${s}x + $p)/(x − $a)',
+          operation: Operation.limit,
+          answer: a - b,
+          left: a,
         );
     }
   }

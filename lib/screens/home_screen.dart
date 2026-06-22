@@ -8,6 +8,19 @@ import '../widgets/sparkline.dart';
 import 'battle_screen.dart';
 import 'game_screen.dart';
 import 'history_screen.dart';
+import 'split_battle_screen.dart';
+
+/// The result of the battle picker sheet: either a local 2-player duel or a
+/// bot match at a chosen difficulty.
+class _BattleChoice {
+  const _BattleChoice.local()
+      : local = true,
+        difficulty = null;
+  const _BattleChoice.bot(this.difficulty) : local = false;
+
+  final bool local;
+  final BattleDifficulty? difficulty;
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -91,23 +104,38 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    final difficulty = await _pickDifficulty();
-    if (difficulty == null || !mounted) return;
+    final choice = await _pickBattle();
+    if (choice == null || !mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BattleScreen(
-          config: config,
-          store: widget.store,
-          prefs: widget.prefs,
-          difficulty: difficulty,
-        ),
+        builder: (_) => choice.local
+            ? SplitBattleScreen(config: config, prefs: widget.prefs)
+            : BattleScreen(
+                config: config,
+                store: widget.store,
+                prefs: widget.prefs,
+                difficulty: choice.difficulty!,
+              ),
       ),
     );
   }
 
-  Future<BattleDifficulty?> _pickDifficulty() {
+  Future<_BattleChoice?> _pickBattle() {
     final scheme = Theme.of(context).colorScheme;
-    return showModalBottomSheet<BattleDifficulty>(
+    Widget label(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+          child: Text(
+            text.toUpperCase(),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        );
+
+    return showModalBottomSheet<_BattleChoice>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -115,23 +143,16 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-              child: Row(
-                children: [
-                  Icon(Icons.bolt_rounded, color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Choose your opponent',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
+            label('Two players'),
+            ListTile(
+              leading: Icon(Icons.people_alt_rounded, color: scheme.primary),
+              title: const Text('Local 2-player'),
+              subtitle: const Text('Split screen — fight on one phone'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () =>
+                  Navigator.pop(context, const _BattleChoice.local()),
             ),
+            label('Versus bot'),
             for (final d in BattleDifficulty.values)
               ListTile(
                 leading: Icon(
@@ -146,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: Text('Bot strikes every '
                     '${(d.attackIntervalMs / 1000).toStringAsFixed(1)}s'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(context, d),
+                onTap: () => Navigator.pop(context, _BattleChoice.bot(d)),
               ),
             const SizedBox(height: 8),
           ],
@@ -188,6 +209,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 16),
                           _toleranceSelector(config, scheme),
                         ],
+                        const SizedBox(height: 24),
+                        _sectionLabel('Calculus', scheme),
+                        const SizedBox(height: 12),
+                        _operationRow(kCalculusOps, config, scheme),
                         const SizedBox(height: 28),
                         _RangesCard(config: config, onChanged: _update),
                       ],
@@ -583,6 +608,13 @@ class _RangesCard extends StatelessWidget {
               'Approx. root radicand (√k)',
               config.radicandRange,
               (r) => onChanged(config.copyWith(radicandRange: r)),
+            ),
+            const SizedBox(height: 8),
+            _singleRangeRow(
+              context,
+              'Limit numbers',
+              config.limitRange,
+              (r) => onChanged(config.copyWith(limitRange: r)),
             ),
           ],
         ),
