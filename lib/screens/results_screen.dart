@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/achievements.dart';
 import '../models/game_config.dart';
 import '../theme.dart';
 import 'game_screen.dart';
@@ -13,6 +14,7 @@ class ResultsScreen extends StatelessWidget {
     required this.config,
     required this.store,
     this.prefs = const AppPrefs(),
+    this.unlocked = const [],
   });
 
   final int score;
@@ -21,6 +23,7 @@ class ResultsScreen extends StatelessWidget {
   final GameConfig config;
   final SettingsStore store;
   final AppPrefs prefs;
+  final List<Achievement> unlocked;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +98,10 @@ class ResultsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (unlocked.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _AchievementsBanner(unlocked: unlocked, scheme: scheme),
+              ],
               const Spacer(),
               SizedBox(
                 width: double.infinity,
@@ -206,6 +213,54 @@ class _StatCard extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AchievementsBanner extends StatelessWidget {
+  const _AchievementsBanner({required this.unlocked, required this.scheme});
+
+  final List<Achievement> unlocked;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            unlocked.length == 1
+                ? 'Achievement unlocked!'
+                : '${unlocked.length} achievements unlocked!',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: scheme.onSecondaryContainer,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final a in unlocked)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Icon(a.icon, size: 20, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: 10),
+                  Text(
+                    a.title,
+                    style: TextStyle(color: scheme.onSecondaryContainer),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

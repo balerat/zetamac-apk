@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../game/battle.dart';
 import '../models/game_config.dart';
+import '../models/stats.dart';
 import '../theme.dart';
 import '../widgets/logo.dart';
 import '../widgets/sparkline.dart';
 import 'battle_screen.dart';
+import 'derivative_screen.dart';
 import 'game_screen.dart';
 import 'history_screen.dart';
 import 'split_battle_screen.dart';
+import 'stats_screen.dart';
+import 'survival_screen.dart';
 
 /// The result of the battle picker sheet: either a local 2-player duel or a
 /// bot match at a chosen difficulty.
@@ -26,11 +30,13 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.store,
+    required this.stats,
     this.prefs = const AppPrefs(),
     this.onOpenSettings,
   });
 
   final SettingsStore store;
+  final StatsStore stats;
   final AppPrefs prefs;
   final VoidCallback? onOpenSettings;
 
@@ -41,6 +47,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   GameConfig? _config;
   int _best = 0;
+  int _streak = 0;
   List<GameResult> _recent = const [];
 
   static const _durations = [30, 60, 120, 300];
@@ -53,8 +60,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final config = await widget.store.loadConfig();
+    final streak = await widget.stats.currentStreak();
     await _refreshStats(config);
-    if (mounted) setState(() => _config = config);
+    if (mounted) {
+      setState(() {
+        _config = config;
+        _streak = streak;
+      });
+    }
   }
 
   /// Pulls the best score and recent runs for [config]'s round length.
@@ -88,6 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => GameScreen(
           config: config,
           store: widget.store,
+          stats: widget.stats,
           prefs: widget.prefs,
         ),
       ),
@@ -116,6 +130,75 @@ class _HomeScreenState extends State<HomeScreen> {
                 prefs: widget.prefs,
                 difficulty: choice.difficulty!,
               ),
+      ),
+    );
+  }
+
+  Future<void> _derivatives() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DerivativeScreen(
+          store: widget.store,
+          prefs: widget.prefs,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _survival() async {
+    final config = _config!;
+    if (!config.anyEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enable at least one operation.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SurvivalScreen(
+          config: config,
+          store: widget.store,
+          stats: widget.stats,
+          prefs: widget.prefs,
+        ),
+      ),
+    );
+    _load();
+  }
+
+  Future<void> _openStats() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => StatsScreen(stats: widget.stats, onDrill: _drill),
+      ),
+    );
+    _load();
+  }
+
+  /// Launches a round drawn from the player's slowest facts.
+  Future<void> _drill() async {
+    final facts = await widget.stats.weakestFacts(40);
+    final source = WeakFactSource(facts);
+    if (!mounted) return;
+    if (source.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Play a few rounds first to find your weak spots.'),
+        ),
+      );
+      return;
+    }
+    final drillConfig = GameConfig.defaults()
+        .copyWith(durationSeconds: _config!.durationSeconds);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GameScreen(
+          config: drillConfig,
+          store: widget.store,
+          stats: widget.stats,
+          prefs: widget.prefs,
+          source: source,
+        ),
       ),
     );
   }
@@ -213,6 +296,27 @@ class _HomeScreenState extends State<HomeScreen> {
                         _sectionLabel('Calculus', scheme),
                         const SizedBox(height: 12),
                         _operationRow(kCalculusOps, config, scheme),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _derivatives,
+                            icon: const Icon(Icons.functions_rounded, size: 20),
+                            label: const Text('Practice derivatives'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: const StadiumBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        _sectionLabel('Fractions', scheme),
+                        const SizedBox(height: 12),
+                        _operationRow(kFractionOps, config, scheme),
+                        if (config.enabled[Operation.fraction] == true) ...[
+                          const SizedBox(height: 16),
+                          _precisionSelector(config, scheme),
+                        ],
                         const SizedBox(height: 28),
                         _RangesCard(config: config, onChanged: _update),
                       ],
@@ -241,16 +345,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed: _battle,
-                      icon: const Icon(Icons.bolt_rounded, size: 24),
-                      label: const Text('Bolt Battle'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: _battle,
+                          icon: const Icon(Icons.bolt_rounded, size: 22),
+                          label: const Text('Battle'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: _survival,
+                          icon: const Icon(Icons.favorite_rounded, size: 20),
+                          label: const Text('Survival'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -289,6 +407,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                onPressed: _openStats,
+                icon: Icon(Icons.insights_rounded, color: scheme.onPrimary),
+                tooltip: 'Stats',
+              ),
               if (widget.onOpenSettings != null)
                 IconButton(
                   onPressed: widget.onOpenSettings,
@@ -305,6 +428,32 @@ class _HomeScreenState extends State<HomeScreen> {
               color: scheme.onPrimary.withValues(alpha: 0.8),
             ),
           ),
+          if (_streak > 0) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: scheme.onPrimary.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.local_fire_department_rounded,
+                      size: 18, color: scheme.onPrimary),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$_streak-day streak',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Row(
             children: [
@@ -551,6 +700,35 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+
+  Widget _precisionSelector(GameConfig config, ColorScheme scheme) {
+    return Row(
+      children: [
+        Text(
+          'Decimal places',
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+        ),
+        const Spacer(),
+        for (final p in const [2, 3, 4]) ...[
+          ChoiceChip(
+            label: Text('$p'),
+            selected: config.fractionPrecision == p,
+            onSelected: (_) => _update(config.copyWith(fractionPrecision: p)),
+            showCheckmark: false,
+            labelStyle: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: config.fractionPrecision == p
+                  ? scheme.onPrimary
+                  : scheme.onSurfaceVariant,
+            ),
+            selectedColor: scheme.primary,
+            shape: const StadiumBorder(),
+          ),
+          if (p != 4) const SizedBox(width: 8),
+        ],
+      ],
+    );
+  }
 }
 
 /// Collapsible advanced section for tuning operand ranges.
@@ -615,6 +793,13 @@ class _RangesCard extends StatelessWidget {
               'Limit numbers',
               config.limitRange,
               (r) => onChanged(config.copyWith(limitRange: r)),
+            ),
+            const SizedBox(height: 8),
+            _singleRangeRow(
+              context,
+              'Fraction operands (a / b)',
+              config.fractionRange,
+              (r) => onChanged(config.copyWith(fractionRange: r)),
             ),
           ],
         ),

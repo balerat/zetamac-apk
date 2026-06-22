@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../game/problem.dart';
+import '../models/achievements.dart';
 import '../models/game_config.dart';
+import '../models/stats.dart';
+import '../services/widget_sync.dart';
 import '../theme.dart';
 import '../widgets/keypad.dart';
 import '../widgets/problem_display.dart';
@@ -17,12 +20,19 @@ class GameScreen extends StatefulWidget {
     super.key,
     required this.config,
     required this.store,
+    this.stats = const StatsStore(),
     this.prefs = const AppPrefs(),
+    this.source,
   });
 
   final GameConfig config;
   final SettingsStore store;
+  final StatsStore stats;
   final AppPrefs prefs;
+
+  /// Optional problem source. Defaults to a random [ProblemGenerator]; a drill
+  /// passes a `WeakFactSource` instead.
+  final ProblemSource? source;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -30,7 +40,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen>
     with TickerProviderStateMixin {
-  late final ProblemGenerator _generator;
+  late final ProblemSource _generator;
 
   // Each piece of mutable state is its own notifier so a keystroke repaints
   // ONLY the answer field — not the keypad, the problem, or the timer. The
@@ -46,6 +56,10 @@ class _GameScreenState extends State<GameScreen>
   Timer? _ticker;
   bool _finished = false;
 
+  // Per-answer stats, collected in memory and flushed once at round end.
+  final List<AnswerEvent> _events = [];
+  DateTime _shownAt = DateTime.now();
+
   /// When the round contains an approximate operation, answers are confirmed
   /// with the `=` key instead of auto-advancing on an exact match.
   late final bool _submitMode;
@@ -59,9 +73,10 @@ class _GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     _submitMode = widget.config.submitMode;
-    _generator = ProblemGenerator(widget.config);
+    _generator = widget.source ?? ProblemGenerator(widget.config);
     _current = _generator.next();
     _problem.value = _current;
+    _shownAt = DateTime.now();
     _remainingMs = ValueNotifier<int>(widget.config.durationSeconds * 1000);
     _popController = AnimationController(
       vsync: this,
@@ -92,6 +107,13 @@ class _GameScreenState extends State<GameScreen>
     _finished = true;
     _ticker?.cancel();
     if (widget.prefs.hapticsOn) HapticFeedback.mediumImpact();
+    await widget.stats.recordRound(_events);
+    await widget.stats.registerPlayedToday();
+    final streak = await widget.stats.currentStreak();
+    await WidgetSync.updateStreak(streak);
+    final unlocked = await const AchievementStore().registerOutcome(
+      AchievementContext(score: _score.value, streak: streak),
+    );
     await widget.store.appendResult(GameResult(
       score: _score.value,
       durationSeconds: widget.config.durationSeconds,
@@ -110,6 +132,7 @@ class _GameScreenState extends State<GameScreen>
           config: widget.config,
           store: widget.store,
           prefs: widget.prefs,
+          unlocked: unlocked,
         ),
       ),
     );
@@ -125,10 +148,7 @@ class _GameScreenState extends State<GameScreen>
 
     // In submit mode several estimates are valid, so we wait for the = key.
     if (_submitMode) return;
-    final value = int.tryParse(text);
-    if (value != null && _current.accepts(value)) {
-      _onCorrect();
-    }
+    if (_current.acceptsInput(text)) _onCorrect();
   }
 
   void _onBackspace() {
@@ -136,10 +156,17 @@ class _GameScreenState extends State<GameScreen>
     _input.value = _input.value.substring(0, _input.value.length - 1);
   }
 
+  void _onDecimal() {
+    if (_finished) return;
+    var text = _input.value;
+    if (text.contains('.')) return;
+    if (text.isEmpty) text = '0';
+    _input.value = '$text.';
+  }
+
   void _onSubmit() {
     if (_finished) return;
-    final value = int.tryParse(_input.value);
-    if (value != null && _current.accepts(value)) {
+    if (_current.acceptsInput(_input.value)) {
       _onCorrect();
     } else {
       _reject();
@@ -156,18 +183,32 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _reject() {
+    _log(correct: false);
     if (widget.prefs.hapticsOn) HapticFeedback.heavyImpact();
     _shakeController.forward(from: 0);
     _input.value = '';
   }
 
   void _onCorrect() {
+    _log(correct: true);
     if (widget.prefs.hapticsOn) HapticFeedback.selectionClick();
     _score.value++;
     _current = _generator.next(_current);
     _problem.value = _current;
     _input.value = '';
+    _shownAt = DateTime.now();
     _popController.forward(from: 0);
+  }
+
+  void _log({required bool correct}) {
+    _events.add(AnswerEvent(
+      op: _current.operation,
+      left: _current.left,
+      right: _current.right,
+      answer: _current.answer,
+      ms: DateTime.now().difference(_shownAt).inMilliseconds,
+      correct: correct,
+    ));
   }
 
   @override
@@ -295,6 +336,8 @@ class _GameScreenState extends State<GameScreen>
                   onSubmit: _submitMode ? _onSubmit : null,
                   onInfinity:
                       widget.config.infinityPossible ? _onInfinity : null,
+                  onDecimal:
+                      widget.config.decimalPossible ? _onDecimal : null,
                   soundOn: widget.prefs.soundOn,
                   hapticsOn: widget.prefs.hapticsOn,
                 ),

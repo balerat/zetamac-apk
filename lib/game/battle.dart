@@ -124,3 +124,13 @@ const kComboTimeout = Duration(milliseconds: 3500);
 
 /// Starting HP for both fighters.
 const kBattleMaxHp = 100;
+
+// ── Power-ups ──────────────────────────────────────────────────────────────
+/// Skips available per match (skip a hard problem, keep your combo).
+const kSkipCharges = 3;
+
+/// Combo needed before the "special" big hit can be unleashed.
+const kSpecialComboThreshold = 6;
+
+/// Damage dealt by the special. Consumes the combo.
+const kSpecialDamage = 30;

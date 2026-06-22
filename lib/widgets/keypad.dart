@@ -14,6 +14,7 @@ class Keypad extends StatelessWidget {
     required this.onBackspace,
     this.onSubmit,
     this.onInfinity,
+    this.onDecimal,
     this.soundOn = true,
     this.hapticsOn = true,
     this.keyAspectRatio = 1.55,
@@ -23,12 +24,11 @@ class Keypad extends StatelessWidget {
   final ValueChanged<int> onDigit;
   final VoidCallback onBackspace;
 
-  /// Fills the bottom-left slot with an `=` key (approximate-root rounds).
+  /// Bottom-left slot keys. Only one is shown, with precedence
+  /// `=` (submit) > `.` (decimal) > `∞` (infinity).
   final VoidCallback? onSubmit;
-
-  /// Fills the bottom-left slot with an `∞` key (limit rounds). Ignored if
-  /// [onSubmit] is also set, which takes the slot.
   final VoidCallback? onInfinity;
+  final VoidCallback? onDecimal;
 
   final bool soundOn;
   final bool hapticsOn;
@@ -73,6 +73,15 @@ class Keypad extends StatelessWidget {
                 icon: Icons.keyboard_return_rounded,
                 onTap: onSubmit!,
                 style: _KeyStyle.primary,
+                soundOn: soundOn,
+                hapticsOn: hapticsOn,
+                aspectRatio: keyAspectRatio,
+              )
+            else if (onDecimal != null)
+              _Key(
+                label: '.',
+                onTap: onDecimal!,
+                style: _KeyStyle.tonal,
                 soundOn: soundOn,
                 hapticsOn: hapticsOn,
                 aspectRatio: keyAspectRatio,

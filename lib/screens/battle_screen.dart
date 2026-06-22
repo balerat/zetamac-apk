@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../game/battle.dart';
 import '../game/problem.dart';
+import '../models/achievements.dart';
 import '../models/game_config.dart';
 import '../theme.dart';
 import '../widgets/keypad.dart';
@@ -43,6 +44,7 @@ class _BattleScreenState extends State<BattleScreen>
   final _playerHp = ValueNotifier<int>(kBattleMaxHp);
   final _combo = ValueNotifier<int>(0);
   final _lastHit = ValueNotifier<int?>(null);
+  final _skips = ValueNotifier<int>(kSkipCharges);
 
   Problem _current =
       const Problem(prompt: '', operation: Operation.addition, answer: 0);
@@ -87,6 +89,7 @@ class _BattleScreenState extends State<BattleScreen>
     _playerHp.dispose();
     _combo.dispose();
     _lastHit.dispose();
+    _skips.dispose();
     super.dispose();
   }
 
@@ -99,8 +102,7 @@ class _BattleScreenState extends State<BattleScreen>
     text += '$n';
     _input.value = text;
     if (_submitMode) return;
-    final value = int.tryParse(text);
-    if (value != null && _current.accepts(value)) _onCorrect();
+    if (_current.acceptsInput(text)) _onCorrect();
   }
 
   void _onBackspace() {
@@ -108,10 +110,17 @@ class _BattleScreenState extends State<BattleScreen>
     _input.value = _input.value.substring(0, _input.value.length - 1);
   }
 
+  void _onDecimal() {
+    if (_over) return;
+    var text = _input.value;
+    if (text.contains('.')) return;
+    if (text.isEmpty) text = '0';
+    _input.value = '$text.';
+  }
+
   void _onSubmit() {
     if (_over) return;
-    final value = int.tryParse(_input.value);
-    if (value != null && _current.accepts(value)) {
+    if (_current.acceptsInput(_input.value)) {
       _onCorrect();
     } else {
       _reject();
@@ -141,19 +150,45 @@ class _BattleScreenState extends State<BattleScreen>
     if (_combo.value > _bestCombo) _bestCombo = _combo.value;
 
     final dmg = battleDamage(combo: _combo.value, fast: fast);
-    _opponent.takeDamage(dmg);
-    _lastHit.value = dmg;
-    _foeFlash.forward(from: 0);
-    _pop.forward(from: 0);
-    if (widget.prefs.hapticsOn) HapticFeedback.selectionClick();
+    _hitFoe(dmg, HapticFeedback.selectionClick);
 
+    _advanceProblem();
+    _restartComboTimer();
+  }
+
+  void _advanceProblem() {
     _current = _generator.next(_current);
     _problem.value = _current;
     _input.value = '';
     _shownAt = DateTime.now();
-    _restartComboTimer();
+  }
 
+  /// Deals [dmg] to the opponent with the hit feedback, and ends on a KO.
+  void _hitFoe(int dmg, [void Function()? haptic]) {
+    _opponent.takeDamage(dmg);
+    _lastHit.value = dmg;
+    _foeFlash.forward(from: 0);
+    _pop.forward(from: 0);
+    if (widget.prefs.hapticsOn) (haptic ?? HapticFeedback.selectionClick)();
     if (_opponent.hp.value <= 0) _end(won: true);
+  }
+
+  // ── Power-ups ──────────────────────────────────────────────────────────
+  /// Skip the current problem (keeps your combo). Limited charges per match.
+  void _useSkip() {
+    if (_over || _skips.value <= 0) return;
+    _skips.value = _skips.value - 1;
+    if (widget.prefs.hapticsOn) HapticFeedback.selectionClick();
+    _advanceProblem();
+    _restartComboTimer();
+  }
+
+  /// Unleash a big hit once the combo is charged; consumes the combo.
+  void _useSpecial() {
+    if (_over || _combo.value < kSpecialComboThreshold) return;
+    _combo.value = 0;
+    _comboTimer?.cancel();
+    _hitFoe(kSpecialDamage, HapticFeedback.heavyImpact);
   }
 
   void _onPlayerHit(int damage) {
@@ -176,6 +211,12 @@ class _BattleScreenState extends State<BattleScreen>
     if (widget.prefs.hapticsOn) {
       won ? HapticFeedback.heavyImpact() : HapticFeedback.vibrate();
     }
+    final unlocked = await const AchievementStore().registerOutcome(
+      AchievementContext(
+        combo: _bestCombo,
+        hardWin: won && widget.difficulty == BattleDifficulty.hard,
+      ),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -188,6 +229,7 @@ class _BattleScreenState extends State<BattleScreen>
           store: widget.store,
           prefs: widget.prefs,
           difficulty: widget.difficulty,
+          unlocked: unlocked,
         ),
       ),
     );
@@ -292,6 +334,18 @@ class _BattleScreenState extends State<BattleScreen>
                   ),
                 ),
               ),
+              // ── Power-ups ────────────────────────────────────────────
+              if (widget.prefs.powerUpsOn)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: _PowerUpBar(
+                    skips: _skips,
+                    combo: _combo,
+                    onSkip: _useSkip,
+                    onSpecial: _useSpecial,
+                    scheme: scheme,
+                  ),
+                ),
               // ── Keypad ───────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -301,6 +355,8 @@ class _BattleScreenState extends State<BattleScreen>
                   onSubmit: _submitMode ? _onSubmit : null,
                   onInfinity:
                       widget.config.infinityPossible ? _onInfinity : null,
+                  onDecimal:
+                      widget.config.decimalPossible ? _onDecimal : null,
                   soundOn: widget.prefs.soundOn,
                   hapticsOn: widget.prefs.hapticsOn,
                 ),
@@ -455,6 +511,62 @@ class _FloatingDamage extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+class _PowerUpBar extends StatelessWidget {
+  const _PowerUpBar({
+    required this.skips,
+    required this.combo,
+    required this.onSkip,
+    required this.onSpecial,
+    required this.scheme,
+  });
+
+  final ValueListenable<int> skips;
+  final ValueListenable<int> combo;
+  final VoidCallback onSkip;
+  final VoidCallback onSpecial;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: ValueListenableBuilder<int>(
+            valueListenable: skips,
+            builder: (context, n, _) => FilledButton.tonalIcon(
+              onPressed: n > 0 ? onSkip : null,
+              icon: const Icon(Icons.skip_next_rounded, size: 20),
+              label: Text('Skip ×$n'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ValueListenableBuilder<int>(
+            valueListenable: combo,
+            builder: (context, c, _) {
+              final ready = c >= kSpecialComboThreshold;
+              return FilledButton.icon(
+                onPressed: ready ? onSpecial : null,
+                icon: const Icon(Icons.bolt_rounded, size: 20),
+                label: Text(ready ? 'Special!' : 'Special'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: ready ? scheme.tertiary : null,
+                  foregroundColor: ready ? scheme.onTertiary : null,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

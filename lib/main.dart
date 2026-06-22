@@ -2,6 +2,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 
 import 'models/game_config.dart';
+import 'models/stats.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
 import 'theme.dart';
@@ -19,6 +20,7 @@ class ZetamacApp extends StatefulWidget {
 
 class _ZetamacAppState extends State<ZetamacApp> {
   final _store = SettingsStore();
+  final _stats = StatsStore();
   final _navKey = GlobalKey<NavigatorState>();
 
   // Held at the root so theme and feedback changes apply live across the app.
@@ -60,6 +62,7 @@ class _ZetamacAppState extends State<ZetamacApp> {
               themeMode: prefs.themeMode,
               home: HomeScreen(
                 store: _store,
+                stats: _stats,
                 prefs: prefs,
                 onOpenSettings: () => _navKey.currentState?.push(
                   MaterialPageRoute(

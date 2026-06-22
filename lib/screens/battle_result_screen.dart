@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../game/battle.dart';
+import '../models/achievements.dart';
 import '../models/game_config.dart';
 import '../theme.dart';
 import 'battle_screen.dart';
@@ -15,6 +16,7 @@ class BattleResultScreen extends StatelessWidget {
     required this.store,
     required this.prefs,
     required this.difficulty,
+    this.unlocked = const [],
   });
 
   final bool won;
@@ -24,6 +26,7 @@ class BattleResultScreen extends StatelessWidget {
   final SettingsStore store;
   final AppPrefs prefs;
   final BattleDifficulty difficulty;
+  final List<Achievement> unlocked;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +74,44 @@ class BattleResultScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (unlocked.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Achievement unlocked!',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                      ),
+                      for (final a in unlocked)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Icon(a.icon,
+                                  size: 20,
+                                  color: scheme.onSecondaryContainer),
+                              const SizedBox(width: 10),
+                              Text(a.title,
+                                  style: TextStyle(
+                                      color: scheme.onSecondaryContainer)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const Spacer(),
               SizedBox(
                 width: double.infinity,

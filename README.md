@@ -8,22 +8,37 @@ each answer auto-submits the moment it's correct.
 
 ## Features
 
-- **Seven operations** — addition, subtraction, multiplication, division, plus
-  **squares** (`n²`), **perfect roots** (`√169`) and **approximate roots**
-  (`√50`), each toggleable. Subtraction/division stay whole and non-negative.
-- **Approximate-root mode** — enabling `√≈` switches the round to "type then
-  press =", accepting any estimate within a configurable **±1 / ±2 / ±3**
-  tolerance (with a shake on a miss).
-- **Configurable rounds** — 30s / 1m / 2m / 5m, with tunable operand ranges.
-- **Custom keypad** — oversized, always-visible keys; fires on touch-down with
-  optional sound + haptics.
-- **Progress tracking** — per-duration best scores, a home-screen progress card
-  (best / 10-run average / last) with a hand-drawn sparkline, and a full game
-  history. Persisted with `shared_preferences`.
-- **Settings** — light / dark / system theme, optional Material You dynamic
-  colour, and sound / haptics toggles.
-- **Material 3** throughout, with animated problem transitions, a depleting
-  timer bar, and a custom-painted bolt logo + launcher icon.
+**Content**
+- **Arithmetic** — addition, subtraction, multiplication, division (subtraction/
+  division stay whole and non-negative; the divisor is always the small factor).
+- **Squares & roots** — `n²`, perfect roots (`√169`), and approximate roots
+  (`√50`, a `=` key with a configurable **±1 / ±2 / ±3** tolerance).
+- **Limits** — numeric limits including `∞` (a dedicated ∞ key), e.g.
+  `lim x→3 (x²−9)/(x−3) = 6`.
+- **Fractions** — decimal answers typed to a tunable precision via a `.` key.
+- **Derivatives** — a tap-to-build mode: assemble `f'(x)` from tiles, checked by
+  canonical polynomial comparison (term order doesn't matter).
+
+**Modes**
+- **Timed** rounds (30s / 1m / 2m / 5m) with a **Zen** option that hides the
+  timer & score.
+- **Survival** — 3 lives, a shrinking per-question timer, and numbers that ramp.
+- **Bolt Battle** — vs a difficulty-tiered bot (HP bars, combo damage, **Skip**
+  and combo-charged **Special** power-ups, toggleable) or **local 2-player**
+  split-screen.
+- **Drill weak spots** — replays your slowest facts, weighted by how slow.
+
+**Progression**
+- Per-answer **stats dashboard** (timing/accuracy per operation), **achievements**,
+  and a **daily streak** (with an Android home-screen widget).
+- Per-duration best scores, a home progress card + sparkline, and full history.
+
+**Polish** — Material 3, light/dark/dynamic colour, sound + haptics toggles,
+animated transitions, a custom-painted bolt logo + launcher icon.
+
+> The keypad's bottom-left slot adapts per round with precedence `=` (submit) >
+> `.` (decimal) > `∞` (infinity); problem generation is guarded so every round
+> needs at most one special key.
 
 ## Project layout
 

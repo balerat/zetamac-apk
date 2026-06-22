@@ -33,6 +33,7 @@ enum Operation {
   perfectRoot,
   approxRoot,
   limit,
+  fraction,
 }
 
 extension OperationDisplay on Operation {
@@ -46,6 +47,7 @@ extension OperationDisplay on Operation {
         Operation.perfectRoot => '√',
         Operation.approxRoot => '√≈',
         Operation.limit => 'lim',
+        Operation.fraction => 'a∕b',
       };
 
   String get label => switch (this) {
@@ -57,6 +59,7 @@ extension OperationDisplay on Operation {
         Operation.perfectRoot => 'Square roots',
         Operation.approxRoot => 'Approx. roots',
         Operation.limit => 'Limits',
+        Operation.fraction => 'Fractions',
       };
 
   /// Approximate operations are accepted within a tolerance, so a round that
@@ -82,6 +85,9 @@ const kRootOps = [
 /// Calculus drills (all resolve to a whole number).
 const kCalculusOps = [Operation.limit];
 
+/// Fraction drills (decimal answers).
+const kFractionOps = [Operation.fraction];
+
 /// Everything needed to define a round: which operations are active, the
 /// operand ranges for each, and how long the round lasts.
 class GameConfig {
@@ -95,6 +101,8 @@ class GameConfig {
     required this.radicandRange,
     required this.approxTolerance,
     required this.limitRange,
+    required this.fractionRange,
+    required this.fractionPrecision,
     required this.durationSeconds,
   });
 
@@ -124,6 +132,12 @@ class GameConfig {
   /// variable approaches and the coefficients).
   final IntRange limitRange;
 
+  /// Operand range for fraction problems (a / b → a decimal).
+  final IntRange fractionRange;
+
+  /// How many decimal places a fraction answer must match (2–4).
+  final int fractionPrecision;
+
   final int durationSeconds;
 
   /// The classic zetamac defaults (arithmetic only).
@@ -137,6 +151,7 @@ class GameConfig {
           Operation.perfectRoot: false,
           Operation.approxRoot: false,
           Operation.limit: false,
+          Operation.fraction: false,
         },
         addRangeA: const IntRange(2, 100),
         addRangeB: const IntRange(2, 100),
@@ -146,6 +161,8 @@ class GameConfig {
         radicandRange: const IntRange(2, 200),
         approxTolerance: 1,
         limitRange: const IntRange(1, 9),
+        fractionRange: const IntRange(2, 20),
+        fractionPrecision: 2,
         durationSeconds: 120,
       );
 
@@ -156,10 +173,17 @@ class GameConfig {
   bool get submitMode =>
       enabled.entries.any((e) => e.value && e.key.isApproximate);
 
-  /// True when limits are on and the keypad has a free slot for the ∞ key
-  /// (i.e. the round isn't already using that slot for the submit key).
+  bool get fractionsEnabled => enabled[Operation.fraction] == true;
+
+  /// Fraction rounds need a `.` key in the bottom-left slot, so they can't share
+  /// a round with an approximate (`=`) operation.
+  bool get decimalPossible => fractionsEnabled && !submitMode;
+
+  /// True when limits are on and the keypad's bottom-left slot is free for the
+  /// ∞ key — i.e. it isn't already taken by the `=` (submit) or `.` (decimal)
+  /// key. Precedence: `=` > `.` > `∞`.
   bool get infinityPossible =>
-      enabled[Operation.limit] == true && !submitMode;
+      enabled[Operation.limit] == true && !submitMode && !fractionsEnabled;
 
   /// A compact label summarising the active operations, stored with history.
   String get modeLabel {
@@ -181,6 +205,8 @@ class GameConfig {
     IntRange? radicandRange,
     int? approxTolerance,
     IntRange? limitRange,
+    IntRange? fractionRange,
+    int? fractionPrecision,
     int? durationSeconds,
   }) =>
       GameConfig(
@@ -193,6 +219,8 @@ class GameConfig {
         radicandRange: radicandRange ?? this.radicandRange,
         approxTolerance: approxTolerance ?? this.approxTolerance,
         limitRange: limitRange ?? this.limitRange,
+        fractionRange: fractionRange ?? this.fractionRange,
+        fractionPrecision: fractionPrecision ?? this.fractionPrecision,
         durationSeconds: durationSeconds ?? this.durationSeconds,
       );
 
@@ -208,6 +236,8 @@ class GameConfig {
         'radicandRange': radicandRange.toJson(),
         'approxTolerance': approxTolerance,
         'limitRange': limitRange.toJson(),
+        'fractionRange': fractionRange.toJson(),
+        'fractionPrecision': fractionPrecision,
         'durationSeconds': durationSeconds,
       };
 
@@ -228,6 +258,9 @@ class GameConfig {
       approxTolerance:
           (json['approxTolerance'] as num?)?.toInt() ?? defaults.approxTolerance,
       limitRange: _range(json['limitRange'], defaults.limitRange),
+      fractionRange: _range(json['fractionRange'], defaults.fractionRange),
+      fractionPrecision:
+          (json['fractionPrecision'] as num?)?.toInt() ?? defaults.fractionPrecision,
       durationSeconds:
           (json['durationSeconds'] as num?)?.toInt() ?? defaults.durationSeconds,
     );
@@ -235,6 +268,28 @@ class GameConfig {
 
   static IntRange _range(dynamic json, IntRange fallback) =>
       json is Map<String, dynamic> ? IntRange.fromJson(json) : fallback;
+
+  /// Widens the numeric ranges for survival mode — each level makes the numbers
+  /// bigger (and the mental math harder). Level 0 is the base config.
+  GameConfig escalate(int level) {
+    if (level <= 0) return this;
+    final f = 1 + 0.18 * level;
+    IntRange grow(IntRange r, {int? cap}) {
+      var max = (r.max * f).round();
+      if (cap != null && max > cap) max = cap;
+      return IntRange(r.min, max);
+    }
+
+    return copyWith(
+      addRangeA: grow(addRangeA),
+      addRangeB: grow(addRangeB),
+      mulRangeA: grow(mulRangeA, cap: 25),
+      mulRangeB: grow(mulRangeB),
+      radicandRange: grow(radicandRange),
+      rootRange: grow(rootRange, cap: 60),
+      fractionRange: grow(fractionRange, cap: 99),
+    );
+  }
 }
 
 /// One completed round, kept in the history log.
@@ -275,12 +330,16 @@ class AppPrefs {
     this.soundOn = true,
     this.hapticsOn = true,
     this.zenMode = false,
+    this.powerUpsOn = true,
   });
 
   final ThemeMode themeMode;
   final bool dynamicColor;
   final bool soundOn;
   final bool hapticsOn;
+
+  /// Whether battle power-ups (skip / special) are available, or vanilla.
+  final bool powerUpsOn;
 
   /// Hides the timer and live score during a solo round for a calmer, no-
   /// pressure session. The round still ends and the final score is shown.
@@ -292,6 +351,7 @@ class AppPrefs {
     bool? soundOn,
     bool? hapticsOn,
     bool? zenMode,
+    bool? powerUpsOn,
   }) =>
       AppPrefs(
         themeMode: themeMode ?? this.themeMode,
@@ -299,6 +359,7 @@ class AppPrefs {
         soundOn: soundOn ?? this.soundOn,
         hapticsOn: hapticsOn ?? this.hapticsOn,
         zenMode: zenMode ?? this.zenMode,
+        powerUpsOn: powerUpsOn ?? this.powerUpsOn,
       );
 
   Map<String, dynamic> toJson() => {
@@ -307,6 +368,7 @@ class AppPrefs {
         'soundOn': soundOn,
         'hapticsOn': hapticsOn,
         'zenMode': zenMode,
+        'powerUpsOn': powerUpsOn,
       };
 
   factory AppPrefs.fromJson(Map<String, dynamic> json) => AppPrefs(
@@ -318,6 +380,7 @@ class AppPrefs {
         soundOn: json['soundOn'] as bool? ?? true,
         hapticsOn: json['hapticsOn'] as bool? ?? true,
         zenMode: json['zenMode'] as bool? ?? false,
+        powerUpsOn: json['powerUpsOn'] as bool? ?? true,
       );
 }
 
@@ -376,6 +439,39 @@ class SettingsStore {
     final current = prefs.getInt(key) ?? 0;
     if (score > current) {
       await prefs.setInt(key, score);
+      return true;
+    }
+    return false;
+  }
+
+  /// Best survival run length.
+  Future<int> survivalBest() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt('zetamac.survival.best') ?? 0;
+  }
+
+  /// Returns true if [score] is a new survival record.
+  Future<bool> recordSurvival(int score) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getInt('zetamac.survival.best') ?? 0;
+    if (score > current) {
+      await prefs.setInt('zetamac.survival.best', score);
+      return true;
+    }
+    return false;
+  }
+
+  /// Best derivative-mode score.
+  Future<int> derivativeBest() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt('zetamac.derivative.best') ?? 0;
+  }
+
+  Future<bool> recordDerivative(int score) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getInt('zetamac.derivative.best') ?? 0;
+    if (score > current) {
+      await prefs.setInt('zetamac.derivative.best', score);
       return true;
     }
     return false;

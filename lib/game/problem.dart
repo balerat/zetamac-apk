@@ -19,6 +19,9 @@ class Problem {
     this.target = 0,
     this.tolerance = 0,
     this.answerIsInfinity = false,
+    this.decimal = false,
+    this.answerValue = 0,
+    this.precision = 0,
   });
 
   /// Rendered question, e.g. "12 × 7", "13²", or "√50".
@@ -41,20 +44,55 @@ class Problem {
   /// The answer is +∞ — confirmed with the ∞ key, never a typed number.
   final bool answerIsInfinity;
 
+  /// The answer is a decimal (fraction mode); judged to [precision] places.
+  final bool decimal;
+  final double answerValue;
+  final int precision;
+
   /// Whether a typed integer [input] should be accepted. Always false for an
   /// infinite limit (use the ∞ key instead).
   bool accepts(int input) {
     if (answerIsInfinity) return false;
     return approximate ? (input - target).abs() <= tolerance : input == answer;
   }
+
+  /// Whether the raw keypad [text] should be accepted. Handles decimals
+  /// (fraction mode) as well as the integer cases above.
+  bool acceptsInput(String text) {
+    if (answerIsInfinity) return false;
+    if (decimal) {
+      final v = double.tryParse(text);
+      if (v == null) return false;
+      // Accept when the input matches the true value rounded to `precision`
+      // places — robust against floating-point boundary noise.
+      final scale = pow(10, precision).toDouble();
+      return (v * scale).roundToDouble() == (answerValue * scale).roundToDouble();
+    }
+    final v = int.tryParse(text);
+    return v != null && accepts(v);
+  }
+}
+
+/// Anything that can supply the next problem to a play screen. Lets the same
+/// screens run either random rounds ([ProblemGenerator]) or targeted drills
+/// (`WeakFactSource` in stats.dart).
+abstract class ProblemSource {
+  Problem next([Problem? previous]);
 }
 
 /// Generates random problems from a [GameConfig], mirroring zetamac's logic:
 /// subtraction and division are produced by reversing an addition or
 /// multiplication so answers stay whole and non-negative.
-class ProblemGenerator {
+class ProblemGenerator implements ProblemSource {
   ProblemGenerator(this.config, {int? seed}) : _rng = Random(seed) {
-    _active = Operation.values.where((op) => config.enabled[op] == true).toList();
+    _active = Operation.values.where((op) {
+      if (config.enabled[op] != true) return false;
+      // Fractions need a `.` key; if the round is in submit mode that slot is
+      // taken by `=`, so drop fractions to keep every problem answerable.
+      if (op == Operation.fraction && !config.decimalPossible) return false;
+      return true;
+    }).toList();
+    if (_active.isEmpty) _active = [Operation.addition];
   }
 
   final GameConfig config;
@@ -65,6 +103,7 @@ class ProblemGenerator {
 
   /// Produces a fresh problem, avoiding repeating [previous] back to back when
   /// more than one variety is possible.
+  @override
   Problem next([Problem? previous]) {
     Problem problem;
     var attempts = 0;
@@ -155,6 +194,21 @@ class ProblemGenerator {
         );
       case Operation.limit:
         return _limit();
+      case Operation.fraction:
+        // a / b with a non-terminating-or-not whole result, judged as a decimal.
+        final b = max(2, _inRange(config.fractionRange));
+        var a = _inRange(config.fractionRange);
+        if (a % b == 0) a += 1; // ensure it isn't a whole number
+        return Problem(
+          prompt: '$a ∕ $b',
+          operation: op,
+          answer: 0,
+          left: a,
+          right: b,
+          decimal: true,
+          answerValue: a / b,
+          precision: config.fractionPrecision,
+        );
     }
   }
 
@@ -164,7 +218,9 @@ class ProblemGenerator {
   /// room on the keypad for an ∞ key.
   Problem _limit() {
     final r = config.limitRange;
-    final allowInfinity = !config.submitMode;
+    // ∞ shares the keypad slot with `=`/`.`, so only offer infinite limits when
+    // that slot is free (matches GameConfig.infinityPossible).
+    final allowInfinity = !config.submitMode && !config.fractionsEnabled;
     final kinds = allowInfinity ? 5 : 3;
     switch (_rng.nextInt(kinds)) {
       case 3:

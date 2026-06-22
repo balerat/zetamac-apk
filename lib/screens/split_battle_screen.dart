@@ -283,8 +283,7 @@ class _FighterPanelState extends State<_FighterPanel>
     text += '$n';
     _input.value = text;
     if (_submitMode) return;
-    final value = int.tryParse(text);
-    if (value != null && _current.accepts(value)) _onCorrect();
+    if (_current.acceptsInput(text)) _onCorrect();
   }
 
   void _onBackspace() {
@@ -292,10 +291,17 @@ class _FighterPanelState extends State<_FighterPanel>
     _input.value = _input.value.substring(0, _input.value.length - 1);
   }
 
+  void _onDecimal() {
+    if (!_live) return;
+    var text = _input.value;
+    if (text.contains('.')) return;
+    if (text.isEmpty) text = '0';
+    _input.value = '$text.';
+  }
+
   void _onSubmit() {
     if (!_live) return;
-    final value = int.tryParse(_input.value);
-    if (value != null && _current.accepts(value)) {
+    if (_current.acceptsInput(_input.value)) {
       _onCorrect();
     } else {
       _reject();
@@ -370,6 +376,7 @@ class _FighterPanelState extends State<_FighterPanel>
             onBackspace: _onBackspace,
             onSubmit: _submitMode ? _onSubmit : null,
             onInfinity: widget.config.infinityPossible ? _onInfinity : null,
+            onDecimal: widget.config.decimalPossible ? _onDecimal : null,
             soundOn: widget.prefs.soundOn,
             hapticsOn: widget.prefs.hapticsOn,
             keyAspectRatio: 2.9,
