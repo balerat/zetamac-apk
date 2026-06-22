@@ -132,10 +132,11 @@ class _SplitBattleScreenState extends State<SplitBattleScreen> {
                       ),
                     ),
                   ),
-                  // Centre seam holds the quit button in neutral space, so it
-                  // never overlaps either player's HP bar.
-                  _seam(scheme),
-                  // Player 1 — bottom, normal orientation.
+                  // Thin seam between the two halves.
+                  Container(height: 2, color: scheme.outlineVariant),
+                  // Player 1 — bottom, normal orientation. The phone-holder
+                  // gets the inline quit button; either player can also quit
+                  // with the system back gesture (handled by PopScope above).
                   Expanded(
                     child: _FighterPanel(
                       key: ValueKey('p1-$_round'),
@@ -146,6 +147,7 @@ class _SplitBattleScreenState extends State<SplitBattleScreen> {
                       myHp: _hpA,
                       active: _active,
                       onDeal: _p1Deals,
+                      onQuit: _attemptQuit,
                     ),
                   ),
                 ],
@@ -153,30 +155,6 @@ class _SplitBattleScreenState extends State<SplitBattleScreen> {
               if (_winner != 0) _winnerOverlay(scheme),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _seam(ColorScheme scheme) {
-    return Container(
-      height: 40,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border.symmetric(
-          horizontal: BorderSide(color: scheme.outlineVariant),
-        ),
-      ),
-      alignment: Alignment.center,
-      child: SizedBox(
-        height: 34,
-        width: 34,
-        child: IconButton.filledTonal(
-          onPressed: _attemptQuit,
-          padding: EdgeInsets.zero,
-          iconSize: 20,
-          tooltip: 'Leave',
-          icon: const Icon(Icons.close),
         ),
       ),
     );
@@ -223,6 +201,7 @@ class _FighterPanel extends StatefulWidget {
     required this.myHp,
     required this.active,
     required this.onDeal,
+    this.onQuit,
   });
 
   final String label;
@@ -232,6 +211,7 @@ class _FighterPanel extends StatefulWidget {
   final ValueListenable<int> myHp;
   final ValueListenable<bool> active;
   final ValueChanged<int> onDeal;
+  final VoidCallback? onQuit;
 
   @override
   State<_FighterPanel> createState() => _FighterPanelState();
@@ -358,7 +338,7 @@ class _FighterPanelState extends State<_FighterPanel>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       child: Column(
         children: [
           // Just this player's own HP, next to the centre seam.
@@ -369,6 +349,7 @@ class _FighterPanelState extends State<_FighterPanel>
             flash: _hurtFlash,
             lastHit: _lastHit,
             scheme: scheme,
+            onQuit: widget.onQuit,
           ),
           Expanded(
             child: Center(
@@ -376,9 +357,9 @@ class _FighterPanelState extends State<_FighterPanel>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _ComboBadge(combo: _combo, scheme: scheme),
+                  const SizedBox(height: 4),
+                  ProblemDisplay(problem: _problem, pop: _pop, fontSize: 38),
                   const SizedBox(height: 6),
-                  ProblemDisplay(problem: _problem, pop: _pop, fontSize: 40),
-                  const SizedBox(height: 10),
                   _AnswerField(input: _input, accent: widget.accent),
                 ],
               ),
@@ -391,8 +372,8 @@ class _FighterPanelState extends State<_FighterPanel>
             onInfinity: widget.config.infinityPossible ? _onInfinity : null,
             soundOn: widget.prefs.soundOn,
             hapticsOn: widget.prefs.hapticsOn,
-            keyAspectRatio: 2.6,
-            gap: 8,
+            keyAspectRatio: 2.9,
+            gap: 7,
           ),
         ],
       ),
@@ -408,6 +389,7 @@ class _HpBar extends StatelessWidget {
     required this.flash,
     required this.lastHit,
     required this.scheme,
+    this.onQuit,
   });
 
   final String label;
@@ -416,6 +398,7 @@ class _HpBar extends StatelessWidget {
   final Animation<double> flash;
   final ValueListenable<int?>? lastHit;
   final ColorScheme scheme;
+  final VoidCallback? onQuit;
 
   @override
   Widget build(BuildContext context) {
@@ -493,6 +476,18 @@ class _HpBar extends StatelessWidget {
             ),
           ),
         ),
+        if (onQuit != null)
+          SizedBox(
+            height: 32,
+            width: 32,
+            child: IconButton(
+              onPressed: onQuit,
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              tooltip: 'Leave',
+              icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+            ),
+          ),
       ],
     );
   }
